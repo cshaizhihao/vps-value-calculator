@@ -106,9 +106,10 @@ install_deps(){
   local missing=()
   command -v git >/dev/null || missing+=(git)
   command -v node >/dev/null || missing+=(nodejs)
+  command -v curl >/dev/null || missing+=(curl)
 
   if (( ${#missing[@]} == 0 )); then
-    log "依赖已就绪（git / node）"
+    log "依赖已就绪（git / node / curl）"
     return
   fi
 
@@ -174,17 +175,59 @@ EOF
   systemctl restart "$SERVICE_NAME"
 }
 
+open_firewall_port(){
+  log "检查防火墙并尝试放行端口 ${PORT}..."
+
+  if command -v ufw >/dev/null 2>&1; then
+    local ufw_state
+    ufw_state="$(ufw status 2>/dev/null | head -n1 || true)"
+    if echo "$ufw_state" | grep -qi "active"; then
+      ufw allow "$PORT"/tcp >/dev/null 2>&1 || true
+      log "已通过 ufw 放行 TCP ${PORT}"
+      return
+    fi
+  fi
+
+  if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld; then
+    firewall-cmd --permanent --add-port="${PORT}"/tcp >/dev/null 2>&1 || true
+    firewall-cmd --reload >/dev/null 2>&1 || true
+    log "已通过 firewalld 放行 TCP ${PORT}"
+    return
+  fi
+
+  warn "未检测到活动中的 ufw/firewalld，已跳过自动放行。"
+}
+
+detect_public_ip(){
+  local public_ip
+  public_ip="$(curl -4fsS --max-time 3 https://api.ipify.org 2>/dev/null || true)"
+  if [[ -z "$public_ip" ]]; then
+    public_ip="$(curl -4fsS --max-time 3 https://ip.sb 2>/dev/null || true)"
+  fi
+  if [[ -z "$public_ip" ]]; then
+    public_ip="$(curl -4fsS --max-time 3 https://ifconfig.me 2>/dev/null || true)"
+  fi
+  echo "$public_ip"
+}
+
 post_check(){
   sleep 1
   if systemctl is-active --quiet "$SERVICE_NAME"; then
-    local ip
-    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    local local_ip public_ip
+    local_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    public_ip="$(detect_public_ip)"
+
     log "安装完成 ✅ 服务已启动"
     echo
-    echo "访问地址： http://${ip:-127.0.0.1}:${PORT}"
+    echo "内网访问： http://${local_ip:-127.0.0.1}:${PORT}"
+    if [[ -n "$public_ip" ]]; then
+      echo "公网访问： http://${public_ip}:${PORT}"
+    else
+      warn "未能自动获取公网 IP（可能被网络策略限制）。"
+    fi
     echo "本机测试： curl -I http://127.0.0.1:${PORT}"
     echo
-    warn "如无法访问，请检查云防火墙/安全组是否放行端口 ${PORT}。"
+    warn "若公网仍不可访问，请检查：云安全组 / 服务器防火墙 / 运营商端口策略。"
   else
     err "服务启动失败，请执行：journalctl -u ${SERVICE_NAME} -n 200 --no-pager"
     exit 1
@@ -202,6 +245,7 @@ main(){
   install_deps
   deploy_code
   install_service
+  open_firewall_port
   post_check
 }
 

@@ -16,7 +16,7 @@
 
 > 适用于 Ubuntu / Debian / CentOS / Rocky（带 systemd）
 
-### 方式 A：交互式（脚本里自己设置端口）
+### 方式 A：交互式（脚本内设置端口）
 
 不传 `--port`，脚本会中文提示你输入端口（默认 8080）：
 
@@ -42,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/cshaizhihao/vps-value-calculator/ma
 
 ---
 
-## 安装脚本说明（中文逻辑）
+## 安装脚本增强逻辑（中文）
 
 `install.sh` 会自动执行以下流程：
 
@@ -50,11 +50,13 @@ curl -fsSL https://raw.githubusercontent.com/cshaizhihao/vps-value-calculator/ma
 2. 校验端口合法性（1~65535）
 3. 未指定端口时，进入中文交互输入
 4. 若端口被占用，提示是否继续
-5. 自动补齐依赖（`git` / `nodejs`）
+5. 自动补齐依赖（`git` / `nodejs` / `curl`）
 6. 拉取或更新项目代码到指定目录
 7. 写入 `.env`（保存端口配置）
 8. 生成并启动 `systemd` 服务
-9. 输出访问地址与排障命令
+9. 自动尝试放行防火墙端口（`ufw` / `firewalld`）
+10. 自动探测公网 IP 并输出公网访问地址
+11. 输出排障命令（日志/网络）
 
 ### 常用参数
 
