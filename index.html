@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VPS 剩余价值计算器 Pro</title>
+  <style>
+    :root{
+      --bg:#060b18;--card:#101a33;--line:#27385f;--text:#e9f1ff;--muted:#9db0d5;--accent:#5eead4;--ok:#22c55e;--warn:#f59e0b;
+    }
+    *{box-sizing:border-box} body{margin:0;font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(1200px 600px at 10% -10%,#14306b 0%,transparent 50%),linear-gradient(160deg,#050914,#0a1227 50%,#0d1733 100%);color:var(--text);min-height:100vh;padding:24px}
+    .wrap{max-width:1100px;margin:0 auto}
+    .head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:16px}
+    .head h1{margin:0;font-size:28px}.head p{margin:6px 0 0;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,.03),transparent),var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+    .field{margin-bottom:12px}.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input,select{width:100%;background:#0b1328;border:1px solid #2a3e6a;color:var(--text);border-radius:10px;padding:10px 12px;font-size:15px}
+    input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(94,234,212,.15)}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+    button{border:0;border-radius:10px;padding:10px 14px;cursor:pointer;font-weight:700}
+    .btn-main{background:var(--accent);color:#06332b}.btn-sub{background:transparent;color:var(--muted);border:1px solid #355085}
+    .kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .k{background:#0a1225;border:1px solid #253a66;border-radius:12px;padding:12px}
+    .k .t{font-size:12px;color:var(--muted)} .k .v{font-size:26px;font-weight:800;margin-top:6px;color:var(--accent)}
+    .tips{font-size:13px;color:var(--muted);line-height:1.7}.mono{font-family:ui-monospace,Consolas,monospace}
+    .badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;border:1px solid #2c4c81;padding:4px 8px;border-radius:999px;color:#b9cdf5}
+    .ok{color:var(--ok)} .warn{color:var(--warn)}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>VPS 剩余价值计算器 Pro</h1>
+      <p>用于 VPS / 独服 / 订阅服务的剩余价值估算，支持折旧、手续费、市场折扣。</p>
+    </div>
+    <div class="badge">⚙️ 口味虾出品 · 可私有部署</div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="field"><label>币种</label><select id="currency"><option value="CNY">人民币 (¥)</option><option value="USD">美元 ($)</option><option value="EUR">欧元 (€)</option></select></div>
+      <div class="row">
+        <div class="field"><label>总支付金额</label><input id="totalCost" type="number" step="0.01" min="0" value="365"></div>
+        <div class="field"><label>总周期（天）</label><input id="periodDays" type="number" step="1" min="1" value="365"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>开通日期</label><input id="startDate" type="date"></div>
+        <div class="field"><label>到期日期（优先）</label><input id="endDate" type="date"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>折旧系数（0~1）</label><input id="depreciation" type="number" min="0" max="1" step="0.01" value="0.9"></div>
+        <div class="field"><label>交易手续费（%）</label><input id="feeRate" type="number" min="0" step="0.1" value="0"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>市场折扣（%）</label><input id="marketDiscount" type="number" min="0" max="100" step="0.1" value="0"></div>
+        <div class="field"><label>最低心理价（可选）</label><input id="minPrice" type="number" min="0" step="0.01" placeholder="不填则不限制"></div>
+      </div>
+      <div class="btns">
+        <button class="btn-main" id="calcBtn">立即计算</button>
+        <button class="btn-sub" id="savePresetBtn">保存当前参数</button>
+        <button class="btn-sub" id="loadPresetBtn">读取参数</button>
+        <button class="btn-sub" id="resetBtn">恢复默认</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="kpi">
+        <div class="k"><div class="t">建议挂牌价</div><div class="v" id="resPrice">¥0.00</div></div>
+        <div class="k"><div class="t">剩余天数</div><div class="v" id="resDays">0</div></div>
+      </div>
+      <div style="height:10px"></div>
+      <div class="tips">
+        日均成本：<span class="mono" id="resDaily">¥0.0000</span><br>
+        未折旧剩余价值：<span class="mono" id="resRaw">¥0.00</span><br>
+        折旧后价值：<span class="mono" id="resDep">¥0.00</span><br>
+        手续费扣除：<span class="mono" id="resFee">¥0.00</span><br>
+        市场折扣扣除：<span class="mono" id="resDiscount">¥0.00</span>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+      <div class="tips">
+        公式：<br>
+        <span class="mono">日均成本 = 总价 ÷ 总天数</span><br>
+        <span class="mono">剩余价值 = 日均成本 × 剩余天数</span><br>
+        <span class="mono">建议价 = 剩余价值 × 折旧系数 × (1-手续费率) × (1-市场折扣率)</span>
+      </div>
+      <div id="msg" class="tips" style="margin-top:10px"></div>
+    </section>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const els={currency:$("currency"),totalCost:$("totalCost"),periodDays:$("periodDays"),startDate:$("startDate"),endDate:$("endDate"),depreciation:$("depreciation"),feeRate:$("feeRate"),marketDiscount:$("marketDiscount"),minPrice:$("minPrice"),calcBtn:$("calcBtn"),savePresetBtn:$("savePresetBtn"),loadPresetBtn:$("loadPresetBtn"),resetBtn:$("resetBtn"),resPrice:$("resPrice"),resDays:$("resDays"),resDaily:$("resDaily"),resRaw:$("resRaw"),resDep:$("resDep"),resFee:$("resFee"),resDiscount:$("resDiscount"),msg:$("msg")};
+const sym={CNY:"¥",USD:"$",EUR:"€"};
+const fmt=(n,c,d=2)=>`${sym[c]||""}${Number(n||0).toFixed(d)}`;
+const dd=(a,b)=>{const o=86400000;const x=new Date(a),y=new Date(b);x.setHours(0,0,0,0);y.setHours(0,0,0,0);return Math.floor((y-x)/o)};
+function getRemainingDays(period,start,end){const now=new Date();if(end) return Math.max(0,dd(now,end)); if(start){const used=Math.max(0,dd(start,now));return Math.max(0,period-used)} return Math.round(period*0.5)}
+function calculate(){
+  const c=els.currency.value,total=+els.totalCost.value,period=+els.periodDays.value,dep=+els.depreciation.value;
+  const fee=Math.min(1,Math.max(0,(+els.feeRate.value||0)/100));
+  const mkt=Math.min(1,Math.max(0,(+els.marketDiscount.value||0)/100));
+  const minp=els.minPrice.value===""?null:+els.minPrice.value;
+  if(!(total>0&&period>0)){els.msg.innerHTML='<span class="warn">请输入有效金额与周期天数。</span>';return}
+  const days=getRemainingDays(period,els.startDate.value,els.endDate.value);
+  const daily=total/period,raw=daily*days,depVal=raw*Math.max(0,Math.min(1,dep));
+  const feeAmt=depVal*fee,discountAmt=(depVal-feeAmt)*mkt;
+  let finalPrice=depVal-feeAmt-discountAmt;
+  if(minp!==null&&finalPrice<minp) finalPrice=minp;
+  els.resPrice.textContent=fmt(finalPrice,c,2);els.resDays.textContent=days;els.resDaily.textContent=fmt(daily,c,4);els.resRaw.textContent=fmt(raw,c,2);els.resDep.textContent=fmt(depVal,c,2);els.resFee.textContent=fmt(feeAmt,c,2);els.resDiscount.textContent=fmt(discountAmt,c,2);
+  const tags=[]; if(els.endDate.value) tags.push('<span class="ok">✅ 使用到期日期精确计算</span>'); else if(els.startDate.value) tags.push('<span class="ok">✅ 根据开通日期推算</span>'); else tags.push('<span class="warn">⚠ 未填日期，按半周期估算</span>');
+  if(minp!==null) tags.push('已启用最低心理价保护');
+  els.msg.innerHTML=tags.join(' · ');
+}
+function savePreset(){const data={currency:els.currency.value,totalCost:els.totalCost.value,periodDays:els.periodDays.value,startDate:els.startDate.value,endDate:els.endDate.value,depreciation:els.depreciation.value,feeRate:els.feeRate.value,marketDiscount:els.marketDiscount.value,minPrice:els.minPrice.value};localStorage.setItem('vps_calc_preset',JSON.stringify(data));els.msg.innerHTML='<span class="ok">参数已保存到浏览器本地。</span>'}
+function loadPreset(){const raw=localStorage.getItem('vps_calc_preset');if(!raw){els.msg.innerHTML='<span class="warn">未找到已保存参数。</span>';return}const d=JSON.parse(raw);Object.keys(d).forEach(k=>els[k]&&(els[k].value=d[k]??''));calculate();els.msg.innerHTML='<span class="ok">已读取已保存参数。</span>'}
+function reset(){const now=new Date(),end=new Date(now);end.setDate(now.getDate()+365);els.currency.value='CNY';els.totalCost.value='365';els.periodDays.value='365';els.startDate.value=now.toISOString().slice(0,10);els.endDate.value=end.toISOString().slice(0,10);els.depreciation.value='0.9';els.feeRate.value='0';els.marketDiscount.value='0';els.minPrice.value='';calculate()}
+els.calcBtn.onclick=calculate;els.savePresetBtn.onclick=savePreset;els.loadPresetBtn.onclick=loadPreset;els.resetBtn.onclick=reset;reset();
+</script>
+</body>
+</html>

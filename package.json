@@ -1,0 +1,10 @@
+{
+  "name": "vps-value-calculator",
+  "version": "1.0.0",
+  "description": "VPS 剩余价值计算器（可私有部署）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT"
+}
