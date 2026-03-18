@@ -70,11 +70,25 @@ choose_port_interactive(){
     return
   fi
 
+  # 远程一行安装常见形态：curl ... | bash
+  # 此时 stdin 不是 TTY，直接 read 会读不到输入并回退默认值。
+  # 这里优先尝试从 /dev/tty 读取真实用户输入。
+  if [[ ! -t 0 ]] && [[ ! -e /dev/tty ]]; then
+    err "检测到非交互环境，且无法读取终端输入。"
+    err "请显式传入 --port，例如：... | sudo bash -s -- --port 9090"
+    exit 1
+  fi
+
   echo
   warn "未指定 --port，将进入端口设置（直接回车使用默认 ${DEFAULT_PORT}）。"
 
   while true; do
-    read -r -p "请输入安装端口 [${PORT}]: " input || true
+    local input yn
+    if [[ -t 0 ]]; then
+      read -r -p "请输入安装端口 [${PORT}]: " input || true
+    else
+      read -r -p "请输入安装端口 [${PORT}]: " input < /dev/tty || true
+    fi
     input="${input:-$PORT}"
 
     if ! is_valid_port "$input"; then
@@ -84,7 +98,11 @@ choose_port_interactive(){
 
     if is_port_in_use "$input"; then
       warn "端口 ${input} 似乎已被占用。"
-      read -r -p "是否继续使用该端口？[y/N]: " yn || true
+      if [[ -t 0 ]]; then
+        read -r -p "是否继续使用该端口？[y/N]: " yn || true
+      else
+        read -r -p "是否继续使用该端口？[y/N]: " yn < /dev/tty || true
+      fi
       if [[ "${yn:-N}" =~ ^[Yy]$ ]]; then
         PORT="$input"
         break
