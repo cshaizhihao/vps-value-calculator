@@ -7,7 +7,8 @@ DEFAULT_PORT=8080
 INSTALL_DIR="/opt/${APP_NAME}"
 BRANCH="main"
 REPO_URL="https://github.com/cshaizhihao/vps-value-calculator.git"
-PORT="${DEFAULT_PORT}"
+PORT="${PORT:-$DEFAULT_PORT}"
+PORT_EXPLICIT=0
 
 GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; NC='\033[0m'
 log(){ echo -e "${GREEN}[安装]${NC} $*"; }
@@ -16,7 +17,7 @@ err(){ echo -e "${RED}[错误]${NC} $*"; }
 
 usage(){
   cat <<EOF
-一键安装 VPS 剩余价值计算器
+一键安装 VPS 剩余价值计算器（中文增强版）
 
 用法：
   bash install.sh [--port 端口] [--dir 安装目录] [--repo 仓库地址] [--branch 分支]
@@ -24,26 +25,81 @@ usage(){
 示例：
   bash install.sh --port 9090
   bash install.sh --port 8888 --dir /data/vps-calc
+
+远程一行安装：
+  curl -fsSL https://raw.githubusercontent.com/cshaizhihao/vps-value-calculator/main/install.sh | sudo bash
+  curl -fsSL https://raw.githubusercontent.com/cshaizhihao/vps-value-calculator/main/install.sh | sudo bash -s -- --port 9090
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --port) PORT="$2"; shift 2;;
-    --dir) INSTALL_DIR="$2"; shift 2;;
-    --repo) REPO_URL="$2"; shift 2;;
-    --branch) BRANCH="$2"; shift 2;;
-    -h|--help) usage; exit 0;;
-    *) err "未知参数: $1"; usage; exit 1;;
+    --port)
+      PORT="$2"; PORT_EXPLICIT=1; shift 2;;
+    --dir)
+      INSTALL_DIR="$2"; shift 2;;
+    --repo)
+      REPO_URL="$2"; shift 2;;
+    --branch)
+      BRANCH="$2"; shift 2;;
+    -h|--help)
+      usage; exit 0;;
+    *)
+      err "未知参数: $1"; usage; exit 1;;
   esac
 done
 
-if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then
-  err "端口不合法：$PORT（必须在 1~65535）"; exit 1
-fi
+is_valid_port(){
+  local p="$1"
+  [[ "$p" =~ ^[0-9]+$ ]] && (( p >= 1 && p <= 65535 ))
+}
+
+is_port_in_use(){
+  local p="$1"
+  if command -v ss >/dev/null 2>&1; then
+    ss -lnt | awk '{print $4}' | grep -qE "[:.]${p}$"
+  elif command -v netstat >/dev/null 2>&1; then
+    netstat -lnt 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${p}$"
+  else
+    return 1
+  fi
+}
+
+choose_port_interactive(){
+  if [[ "$PORT_EXPLICIT" -eq 1 ]]; then
+    return
+  fi
+
+  echo
+  warn "未指定 --port，将进入端口设置（直接回车使用默认 ${DEFAULT_PORT}）。"
+
+  while true; do
+    read -r -p "请输入安装端口 [${PORT}]: " input || true
+    input="${input:-$PORT}"
+
+    if ! is_valid_port "$input"; then
+      err "端口不合法：$input（必须在 1~65535）"
+      continue
+    fi
+
+    if is_port_in_use "$input"; then
+      warn "端口 ${input} 似乎已被占用。"
+      read -r -p "是否继续使用该端口？[y/N]: " yn || true
+      if [[ "${yn:-N}" =~ ^[Yy]$ ]]; then
+        PORT="$input"
+        break
+      fi
+      continue
+    fi
+
+    PORT="$input"
+    break
+  done
+}
 
 if [[ $EUID -ne 0 ]]; then
-  err "请使用 root 或 sudo 执行安装脚本。"; exit 1
+  err "请使用 root 或 sudo 执行安装脚本。"
+  exit 1
 fi
 
 install_deps(){
@@ -121,9 +177,11 @@ EOF
 post_check(){
   sleep 1
   if systemctl is-active --quiet "$SERVICE_NAME"; then
+    local ip
+    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
     log "安装完成 ✅ 服务已启动"
     echo
-    echo "访问地址： http://$(hostname -I | awk '{print $1}'):${PORT}"
+    echo "访问地址： http://${ip:-127.0.0.1}:${PORT}"
     echo "本机测试： curl -I http://127.0.0.1:${PORT}"
     echo
     warn "如无法访问，请检查云防火墙/安全组是否放行端口 ${PORT}。"
@@ -134,6 +192,12 @@ post_check(){
 }
 
 main(){
+  if ! is_valid_port "$PORT"; then
+    err "端口不合法：$PORT（必须在 1~65535）"
+    exit 1
+  fi
+
+  choose_port_interactive
   log "开始安装 ${APP_NAME}（端口：${PORT}）"
   install_deps
   deploy_code

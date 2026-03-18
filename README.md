@@ -12,30 +12,31 @@
 
 ---
 
-## 一键安装（重点）
+## 远程一行命令安装（重点）
 
 > 适用于 Ubuntu / Debian / CentOS / Rocky（带 systemd）
 
-### 1）克隆仓库
+### 方式 A：交互式（脚本里自己设置端口）
+
+不传 `--port`，脚本会中文提示你输入端口（默认 8080）：
 
 ```bash
-git clone https://github.com/cshaizhihao/vps-value-calculator.git
-cd vps-value-calculator
+curl -fsSL https://raw.githubusercontent.com/cshaizhihao/vps-value-calculator/main/install.sh | sudo bash
 ```
 
-### 2）执行安装脚本（可自定义端口）
+### 方式 B：非交互（直接指定端口）
 
 ```bash
-sudo bash install.sh --port 9090
+curl -fsSL https://raw.githubusercontent.com/cshaizhihao/vps-value-calculator/main/install.sh | sudo bash -s -- --port 9090
 ```
 
-你也可以自定义安装目录：
+### 方式 C：指定端口 + 安装目录
 
 ```bash
-sudo bash install.sh --port 8888 --dir /data/vps-calc
+curl -fsSL https://raw.githubusercontent.com/cshaizhihao/vps-value-calculator/main/install.sh | sudo bash -s -- --port 8888 --dir /data/vps-calc
 ```
 
-### 3）访问页面
+安装完成后访问：
 
 `http://你的服务器IP:你设置的端口`
 
@@ -45,12 +46,15 @@ sudo bash install.sh --port 8888 --dir /data/vps-calc
 
 `install.sh` 会自动执行以下流程：
 
-1. 校验参数（端口范围、权限）
-2. 自动补齐依赖（`git` / `nodejs`）
-3. 拉取或更新项目代码到指定目录
-4. 写入 `.env`（记录你设置的端口）
-5. 生成并启动 `systemd` 服务
-6. 输出访问地址与故障排查提示
+1. 校验权限（必须 root/sudo）
+2. 校验端口合法性（1~65535）
+3. 未指定端口时，进入中文交互输入
+4. 若端口被占用，提示是否继续
+5. 自动补齐依赖（`git` / `nodejs`）
+6. 拉取或更新项目代码到指定目录
+7. 写入 `.env`（保存端口配置）
+8. 生成并启动 `systemd` 服务
+9. 输出访问地址与排障命令
 
 ### 常用参数
 
@@ -58,6 +62,16 @@ sudo bash install.sh --port 8888 --dir /data/vps-calc
 - `--dir`：安装目录，默认 `/opt/vps-value-calculator`
 - `--repo`：仓库地址（适用于你 fork 后替换）
 - `--branch`：分支名，默认 `main`
+
+---
+
+## 本地安装（可选）
+
+```bash
+git clone https://github.com/cshaizhihao/vps-value-calculator.git
+cd vps-value-calculator
+sudo bash install.sh --port 9090
+```
 
 ---
 
@@ -77,6 +91,12 @@ journalctl -u vps-value-calculator -n 200 --no-pager
 ---
 
 ## 卸载
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cshaizhihao/vps-value-calculator/main/uninstall.sh | sudo bash
+```
+
+或在项目目录执行：
 
 ```bash
 sudo bash uninstall.sh
